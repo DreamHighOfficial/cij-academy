@@ -54,7 +54,7 @@ th,td{text-align:left;padding:8px;border-bottom:1px solid #dde7e6}
 </main>
 </div><div id="accounts" hidden><main>
 <h1>Accounts</h1>
-<p>Approve new teachers here. Forgotten password: delete that user in Firebase Console → Authentication, then have them create the account again with the same name and approve it.</p>
+<p>Approve new teachers, reset passwords or delete users here.</p>
 <p id="said" role="status"></p><div id="list"></div>
 </main></div>
 <div id="admin" hidden>
@@ -275,6 +275,17 @@ function showStudent(name){
    if(f)add(card,'p',f[4+i*2])});
  });
 }
+const nameHash=async k=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(k)))].map(n=>n.toString(16).padStart(2,'0')).join('').slice(0,32);
+async function retire(uid,name,remove){
+ const k=name.toLowerCase(),login=fs.collection('logins').doc(await nameHash(k)),old=await login.get();
+ await fs.collection('allowed').doc(uid).delete();
+ await login.set({n:(old.exists?old.data().n:0)+1});
+ await fs.collection('users').doc(uid).delete();
+ if(remove){
+  await store.setJSON('teachers',(db.teachers||[]).filter(t=>t[1]!==k));
+  await store.setJSON('students',db.students.map(r=>(r[1]||'').toLowerCase()===k?[r[0],'',...r.slice(2)]:r));
+ }
+}
 async function accounts(){
  if(!me.admin)return;
  const box=document.getElementById('list'),said=document.getElementById('said');box.textContent='';
@@ -287,7 +298,15 @@ async function accounts(){
    else{await fs.collection('allowed').doc(d.id).set({name:u.name});
     if(u.name.toLowerCase()!=='admin')await run('addTeachers',[[u.name]])}
    await accounts()}catch(e){said.textContent='Not done: '+e.message}};
-  row.append(name,b);box.append(row)});
+  row.append(name,b);
+  if(u.name.toLowerCase()!=='admin')[['Reset password',false,'Password reset. Ask '+u.name+' to click Create account with the same name and a new password, then approve it.'],['Delete user',true,u.name+' was deleted.']].forEach(([label,remove,done])=>{
+   const x=document.createElement('button');x.type='button';x.textContent=label;
+   x.onclick=async()=>{if(x.textContent===label){x.textContent='Click again to confirm';return}
+    x.disabled=true;try{await retire(d.id,u.name,remove);await accounts();said.textContent=done}catch(e){said.textContent='Not done: '+e.message;x.disabled=false}};
+   row.append(x)});
+  row.style.cssText='display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 14px';
+  name.style.cssText='flex:1;margin:0';row.querySelectorAll('button').forEach(x=>x.style.cssText='width:auto;margin:0;padding:6px 12px');
+  box.append(row)});
 }
 async function sign(create){
  const q=id=>document.getElementById(id),say=t=>q('why').textContent=t;
@@ -296,7 +315,8 @@ async function sign(create){
  say('Please wait…');
  try{
   const h=[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(key)))].map(n=>n.toString(16).padStart(2,'0')).join('');
-  const email='u'+h.slice(0,32)+'@cij.example.com';
+  const login=await fs.collection('logins').doc(h.slice(0,32)).get(),n=login.exists?login.data().n:0;
+  const email='u'+h.slice(0,32)+(n?'-'+n:'')+'@cij.example.com';
   await auth.setPersistence(firebase.auth.Auth.Persistence.NONE);
   const {user}=await (create?auth.createUserWithEmailAndPassword(email,pw):auth.signInWithEmailAndPassword(email,pw));
   const doc=fs.collection('users').doc(user.uid);
