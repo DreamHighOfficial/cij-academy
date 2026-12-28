@@ -544,4 +544,18 @@ $('up').onclick=async()=>{const f=$('file').files[0];if(!f){say('Choose a CSV fi
 
 window.reloadAdmin=()=>{refresh();home()};
 })();
+</script><script>
+(()=>{
+ const admin=document.getElementById('admin'),msg=admin.querySelector('#msg'),bar=document.createElement('div'),pages={};
+ bar.style.cssText='display:flex;flex-wrap:wrap;gap:8px';
+ const names=['Home','Teachers','Students','Scores'];let page;
+ const rest=[];for(let x=msg.nextElementSibling;x;x=x.nextElementSibling)rest.push(x);
+ names.forEach(n=>pages[n]=document.createElement('div'));
+ page=pages.Home;
+ rest.forEach(x=>{if(x.tagName==='H2'&&pages[x.textContent])page=pages[x.textContent];page.append(x)});
+ const show=n=>{msg.textContent='';names.forEach((k,i)=>{pages[k].hidden=k!==n;const b=bar.children[i];
+  b.style.background=k===n?'#0b6e69':'#dde7e6';b.style.color=k===n?'#fff':'#15302f'})};
+ names.forEach(n=>{const b=document.createElement('button');b.type='button';b.textContent=n;b.style.cssText='flex:1;width:auto;margin:0';b.onclick=()=>show(n);bar.append(b)});
+ msg.before(bar);names.forEach(n=>admin.append(pages[n]));show('Home');
+})();
 </script></body></html>
