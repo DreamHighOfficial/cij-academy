@@ -586,10 +586,27 @@ async function makeAccount(username,name){
  const table=document.getElementById('teachers');
  let turn=0;
  const watch=new MutationObserver(()=>draw()),on=()=>watch.observe(table,{childList:true,subtree:true});
+ function edit(cell,name,a){
+  watch.disconnect();
+  cell.textContent='';
+  const box=(label,value)=>{const l=document.createElement('label'),i=document.createElement('input');l.textContent=label;i.value=value;i.style.cssText='width:200px;margin:0 0 6px';l.style.display='block';l.append(i);cell.append(l);return i};
+  const n=box('Name ',name),k=a&&box('Nickname ',a.nick),said=document.createElement('div');
+  const button=(text,fn)=>{const x=document.createElement('button');x.type='button';x.textContent=text;x.style.cssText='width:auto;margin:0 8px 0 0';x.onclick=fn;cell.append(x)};
+  button('Save',async()=>{try{
+   const neu=n.value.trim().replace(/\s+/g,' '),old=name.toLowerCase(),key=neu.toLowerCase();
+   if(!neu||(k&&!k.value.trim()))return said.textContent='Fill in both boxes.';
+   if(key!==old&&(key==='admin'||(db.teachers||[]).some(t=>t[1]===key)))return said.textContent='That name is already used.';
+   if(a)await fs.collection('users').doc(a.id).update({name:neu,nickname:k.value.trim()});
+   if(neu!==name){
+    if(a)await fs.collection('allowed').doc(a.id).set({name:neu});
+    await store.setJSON('teachers',(db.teachers||[]).map(t=>t[1]===old?[neu,key]:t));
+    await store.setJSON('students',db.students.map(r=>(r[1]||'').toLowerCase()===old?[r[0],key,...r.slice(2)]:r))}
+   await window.reloadAdmin();await draw()}catch(e){said.textContent='Not saved: '+e.message}});
+  button('Cancel',draw);cell.append(said)}
  async function draw(){
   if(!me||!me.admin)return;const mine=++turn;
   const users=await fs.collection('users').get();if(mine!==turn)return;
-  const have={};users.forEach(d=>{const u=d.data();have[u.name.toLowerCase()]=u.username||u.name});
+  const have={};users.forEach(d=>{const u=d.data();have[u.name.toLowerCase()]={id:d.id,nick:u.nickname||u.username||u.name,login:u.username||u.name}});
   watch.disconnect();
   table.querySelectorAll('.acct').forEach(x=>x.remove());
   [...table.rows].forEach(tr=>{
@@ -597,7 +614,9 @@ async function makeAccount(username,name){
    const name=first.textContent.trim(),key=name.toLowerCase(),head=!(db.teachers||[]).some(t=>t[1]===key||t[0].trim()===name);
    const cell=document.createElement(head?'th':'td');cell.className='acct';first.after(cell);
    if(head){cell.textContent=name==='Name'?'Account':'';return}
-   if(have[key]){cell.textContent='Nickname: '+have[key];return}
+   const link=(text,fn)=>{const x=document.createElement('button');x.type='button';x.textContent=text;x.style.cssText='background:none;color:#0b6e69;text-decoration:underline;border:0;padding:4px 0;width:auto;margin:0 12px 0 0';x.onclick=fn;cell.append(x)};
+   if(have[key]){const a=have[key];link('Nickname: '+a.nick+' ✎',()=>edit(cell,name,a));const small=document.createElement('div');small.textContent='Login username: '+a.login;cell.append(small);return}
+   link('Edit name ✎',()=>edit(cell,name,null));
    const i=document.createElement('input'),btn=document.createElement('button'),said=document.createElement('div');
    i.placeholder='Username (nickname)';i.autocapitalize='none';i.style.cssText='width:150px;margin:0 8px 0 0';
    btn.type='button';btn.textContent='Create account';btn.style.cssText='width:auto;margin:0';
@@ -687,15 +706,19 @@ document.querySelector('nav').addEventListener('click',e=>{const v=e.target.clos
    const cell=document.createElement(i?'td':'th');cell.className='en';
    if(!i){tr.cells[0].textContent='Student name';cell.textContent='English name'}
    const per=document.createElement(i?'td':'th');if(!i)per.textContent='Period';
-   if(i)[[cell,'english','English name'],[per,'period','Period']].forEach(([td,k,hint])=>{const x=document.createElement('textarea');x.rows=2;x.style.cssText='min-width:110px;margin:0';
-    x.value=(((db.evals||{})[tr.old])||{})[k]||'';x.disabled=!tr.old;x.placeholder=tr.old?hint:'Save student first';
-    x.onchange=async()=>{const all=db.evals||{};
-     try{await store.setJSON('evals',{...all,[tr.old]:{...all[tr.old],[k]:x.value.trim()}});x.style.borderColor='#16a34a'}catch(e){x.style.borderColor='#dc2626';document.getElementById('msg').textContent=hint+' not saved: '+e.message}};
+   if(i)[[cell,'english','English name'],[per,'period','Period']].forEach(([td,k,hint])=>{const x=document.createElement('textarea');x.rows=k==='period'?2:1;x.dataset.k=k;x.style.cssText='margin:0;resize:none;width:'+(k==='period'?'190px':'130px');
+    x.value=(((db.evals||{})[tr.old])||{})[k]||'';x.placeholder=hint;
+    x.onchange=async()=>{const all=db.evals||{},who=tr.old||tr.querySelector('input:not([type=checkbox])').value.trim();if(!who)return;
+     try{await store.setJSON('evals',{...all,[who]:{...all[who],[k]:x.value.trim()}});x.style.borderColor='#16a34a'}catch(e){x.style.borderColor='#dc2626';document.getElementById('msg').textContent=hint+' not saved: '+e.message}};
     td.append(x)});
    tr.cells[0].after(cell,per)})}
+ document.getElementById('saveS').addEventListener('click',async()=>{const all={...(db.evals||{})};
+  table.querySelectorAll('tr').forEach(tr=>{const n=tr.querySelector('input:not([type=checkbox])');if(!n||!n.value.trim())return;
+   const who=n.value.trim();tr.querySelectorAll('textarea[data-k]').forEach(x=>{if(x.value.trim())all[who]={...all[who],[x.dataset.k]:x.value.trim()}})});
+  try{await store.setJSON('evals',all)}catch(e){document.getElementById('msg').textContent='English name and period not saved: '+e.message}},true);
  async function names(){
   if(!me||!me.admin)return;const mine=++asked,users=await fs.collection('users').get();if(mine!==asked)return;
-  users.forEach(d=>{const u=d.data();if(u.username)nick[u.name.toLowerCase()]=u.username});paint()}
+  users.forEach(d=>{const u=d.data();if(u.nickname||u.username)nick[u.name.toLowerCase()]=u.nickname||u.username});paint()}
  new MutationObserver(()=>{paint();names()}).observe(table,{childList:true,subtree:false});
  new MutationObserver(paint).observe(table,{childList:true,subtree:true});
  new MutationObserver(names).observe(bulk,{childList:true});
