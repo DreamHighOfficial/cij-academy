@@ -83,7 +83,7 @@ th,td{text-align:left;padding:8px;border-bottom:1px solid #dde7e6}
 <select id="bulk" aria-label="Teacher to assign"></select><button id="assign" disabled>Assign to ticked students</button>
 <div class="wrap"><table id="students"></table></div>
 <button id="addS" disabled>Add student</button><button id="saveS" disabled>Save students</button>
-<p>Or upload an Excel or CSV list, with names in the first column or under a “Name” heading.</p>
+<p>Or upload an Excel or CSV list, using the columns Name, English Name, Period, Level and Teacher.</p>
 <label>Level for uploaded names <select id="ulevel"><option>Junior Elementary</option><option>Junior Middle-High</option></select></label>
 <p>A “Level” column in the file overrides this.</p>
 <input id="names" type="file" accept=".xlsx,.xls,.csv">
@@ -190,8 +190,8 @@ async function handle(store, user, fn, args) {
     return rows.length;
   }
   if (fn === 'uploadScores') {
-    // Plain CSV: names must not contain commas.
-    const data = String(args[0]).replace(/^\uFEFF/, '').trim().split(/\r?\n/).map(l => l.split(',').map(v => v.trim().replace(/^"|"$/g, '')));
+    // Rows from the spreadsheet, so names may contain commas.
+    const data = args[0].map(r => r.slice(0, 6).map(v => String(v ?? '').trim())).filter((r, i) => !i || r.slice(2).some(v => v));
     need(data.shift().join().toLowerCase() === HEAD.join(), 'Columns must be: ' + HEAD.join(', '));
     const map = new Map((await get('scores')).map(r => [key(r), r]));
     data.map(score).forEach(r => map.set(key(r), r));
@@ -546,9 +546,19 @@ $('upN').onclick=async()=>{const f=$('names').files[0];if(!f){say('Choose a stud
   if(at>-1||la>-1)rows.shift();
   const level=r=>{const v=String(r[la]||'').toLowerCase();return /elem/.test(v)?LEVELS[0]:/middle|high/.test(v)?LEVELS[1]:$('ulevel').value};
   const n=await run('addStudents',rows.map(r=>[String(r[Math.max(at,0)]).trim(),level(r)]).filter(r=>r[0]));
-  await refresh();home();say('Added '+n+' new students.')}catch(e){fail(e)}};
+  // English name, period and teacher columns
+  const head=(XLSX.utils.sheet_to_json(await book(f),{header:1,blankrows:false,defval:''})[0]||[]).map(h=>String(h).trim().toLowerCase());
+  const en=head.indexOf('english name'),pe=head.indexOf('period'),te=head.indexOf('teacher'),text=(r,i)=>i<0?'':String(r[i]).trim();
+  const who={};(db.teachers||[]).forEach(t=>{who[t[0].trim().toLowerCase()]=t[1]});
+  if(te>-1)(await fs.collection('users').get()).forEach(d=>{const u=d.data(),key=who[u.name.toLowerCase()];if(key)[u.username,u.nickname].forEach(x=>{if(x)who[x.toLowerCase()]=key})});
+  const evals={...(db.evals||{})},list=db.students.map(r=>[...r]),unknown=new Set();
+  rows.forEach(r=>{const s=list.find(x=>x[0].toLowerCase()===text(r,Math.max(at,0)).toLowerCase());if(!s)return;
+   if(text(r,en))evals[s[0]]={...evals[s[0]],english:text(r,en)};if(text(r,pe))evals[s[0]]={...evals[s[0]],period:text(r,pe)};
+   const t=text(r,te);if(t){if(who[t.toLowerCase()])s[1]=who[t.toLowerCase()];else unknown.add(t)}});
+  await store.setJSON('evals',evals);await store.setJSON('students',list);
+  await window.reloadAdmin();say('Added '+n+' new students.'+(unknown.size?' Teacher not found: '+[...unknown].join(', ')+'.':''))}catch(e){fail(e)}};
 $('up').onclick=async()=>{const f=$('file').files[0];if(!f){say('Choose a CSV file first.');return}
- say('Uploading…');run('uploadScores',XLSX.utils.sheet_to_csv(await book(f),{blankrows:false})).then(n=>refresh().then(()=>say('Uploaded '+n+' score rows.'))).catch(fail)};
+ say('Uploading…');run('uploadScores',XLSX.utils.sheet_to_json(await book(f),{header:1,blankrows:false,defval:''})).then(n=>refresh().then(()=>say('Uploaded '+n+' score rows.'))).catch(fail)};
 
 window.reloadAdmin=()=>{refresh();home()};
 })();
