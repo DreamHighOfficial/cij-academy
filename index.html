@@ -615,4 +615,49 @@ document.querySelector('nav').addEventListener('click',e=>{const v=e.target.clos
  const why=document.getElementById('why');why.textContent='Please wait…';
  try{await enter(user)}catch(e){why.textContent='Please log in again.'}
 })})();
+</script><script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+(()=>{
+ const table=document.getElementById('students');
+ const skills=[['Speaking/Listening',/speak|listen/i],['Reading',/read/i],['Writing',/writ/i],['Grammar',/gram/i]];
+ function open(name){
+  const saved=((db.evals||{})[name])||{},rows=db.scores.filter(r=>r[1]===name).sort((a,b)=>b[0]-a[0]),last=rows[0]||[];
+  const back=document.createElement('div');back.style.cssText='position:fixed;inset:0;z-index:50;overflow:auto;background:#0008;padding:12px';
+  const page=document.createElement('div');page.style.cssText='max-width:720px;margin:auto;background:#fff;color:#111;border-radius:10px;padding:20px';back.append(page);
+  const add=(tag,text)=>{const x=document.createElement(tag);x.textContent=text||'';page.append(x);return x};
+  add('h2','STUDENT EVALUATION').style.textAlign='center';add('p','Student: '+name);
+  const f={},field=(k,label,value,tag='input')=>{const l=add('label',label),x=document.createElement(tag);x.value=saved[k]??value??'';x.style.cssText='width:100%;box-sizing:border-box';if(tag==='textarea')x.rows=5;l.style.display='block';l.append(x);f[k]=x};
+  field('english','English Name');field('period','Period (e.g. 27.12.04~27.02.25 (12 Weeks))');field('date','Evaluation Date',new Date().toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}).toUpperCase());
+  const total=add('p'),sum=()=>{total.textContent='Total Score: '+score()+'/100'};
+  const score=()=>Math.round(skills.reduce((a,s,i)=>a+(+f['s'+i].value||0),0)/4*100)/100;
+  skills.forEach(([label,re],i)=>{const col=(heads.scores||[]).findIndex(h=>re.test(h));
+   field('s'+i,label+' score',col>=0?last[col]:'');f['s'+i].type='number';f['s'+i].oninput=sum;field('c'+i,label+' comment','','textarea')});
+  sum();add('h3','Money');field('amount','Total Amount (P)');field('expenses','Expenses (P)');
+  const num=k=>Number(String(f[k].value).replace(/[^0-9.-]/g,''))||0;
+  const left=add('p'),bal=()=>{left.textContent='Remaining Balance: P '+(num('amount')-num('expenses')).toLocaleString()};f.amount.oninput=f.expenses.oninput=bal;bal();
+  const said=add('p'),button=(label,fn)=>{const b=add('button',label);b.type='button';b.onclick=async()=>{try{await fn()}catch(e){said.textContent='Not done: '+e.message}}};
+  const values=()=>Object.fromEntries(Object.entries(f).map(([k,x])=>[k,x.value]));
+  const save=async()=>{await store.setJSON('evals',{...(db.evals||{}),[name]:values()});said.textContent='Saved.'};
+  button('Save',save);
+  button('Download Word',async()=>{
+   await save();
+   const res=await fetch('evaluation-template.docx');if(!res.ok)throw new Error('evaluation-template.docx is not uploaded to GitHub');
+   const zip=await JSZip.loadAsync(await res.arrayBuffer()),v=values();
+   const money=k=>'P    '+num(k).toLocaleString(),data={student:name,english:v.english,period:v.period,date:v.date,total:score()+'/100',amount:money('amount'),expenses:money('expenses'),balance:'P    '+(num('amount')-num('expenses')).toLocaleString()};
+   skills.forEach(([label],i)=>{data['h'+i]=label+' = '+v['s'+i];data['c'+i]=v['c'+i]});
+   const esc=t=>String(t??'').replace(/\s+/g,' ').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+   const xml=(await zip.file('word/document.xml').async('string')).replace(/\{\{(\w+)\}\}/g,(m,k)=>esc(data[k]));
+   zip.file('word/document.xml',xml);
+   const a=document.createElement('a');a.href=URL.createObjectURL(await zip.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}));
+   a.download='Evaluation - '+name+'.docx';a.click()});
+  button('Close',()=>back.remove());
+  document.body.append(back);
+ }
+ function mark(){table.querySelectorAll('tr').forEach(tr=>{
+  if(!tr.old||tr.querySelector('.ev'))return;
+  const b=document.createElement('button');b.type='button';b.className='ev';b.textContent=tr.old;
+  b.style.cssText='background:none;color:#0b6e69;text-decoration:underline;border:0;padding:4px 0;width:auto;margin:0;text-align:left';
+  b.onclick=()=>open(tr.old);tr.cells[0].append(b)})}
+ new MutationObserver(mark).observe(table,{childList:true,subtree:true});mark();
+})();
 </script></body></html>
