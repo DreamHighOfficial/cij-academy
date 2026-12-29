@@ -631,8 +631,7 @@ document.querySelector('nav').addEventListener('click',e=>{const v=e.target.clos
   field('english','English Name');field('period','Period (e.g. 27.12.04~27.02.25 (12 Weeks))');field('date','Evaluation Date',new Date().toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}).toUpperCase());
   const total=add('p'),sum=()=>{total.textContent='Total Score: '+score()+'/100'};
   const score=()=>Math.round(skills.reduce((a,s,i)=>a+(+f['s'+i].value||0),0)/4*100)/100;
-  skills.forEach(([label,re],i)=>{const col=(heads.scores||[]).findIndex(h=>re.test(h));
-   field('s'+i,label+' score',col>=0?last[col]:'');f['s'+i].type='number';f['s'+i].oninput=sum;field('c'+i,label+' comment','','textarea')});
+  skills.forEach(([label,re],i)=>{field('s'+i,label+' score',last[i+2]);f['s'+i].type='number';f['s'+i].oninput=sum;field('c'+i,label+' comment','','textarea')});
   sum();add('h3','Money');field('amount','Total Amount (P)');field('expenses','Expenses (P)');
   const num=k=>Number(String(f[k].value).replace(/[^0-9.-]/g,''))||0;
   const left=add('p'),bal=()=>{left.textContent='Remaining Balance: P '+(num('amount')-num('expenses')).toLocaleString()};f.amount.oninput=f.expenses.oninput=bal;bal();
