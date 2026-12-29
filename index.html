@@ -261,6 +261,7 @@ function showStudent(name){
  const b=add(box,'button','Back');b.type='button';
  b.onclick=()=>{page.hidden=true;document.getElementById(back.from).hidden=false;ts.media=back.ts;as.media=back.as;scrollTo(0,back.y)};
  add(box,'h1',name);add(box,'p',title(lv(name)));
+ if(me.admin){const ev=add(box,'button','Student Evaluation (view and download Word)');ev.type='button';ev.onclick=()=>window.openEvaluation(name)}
  const weeks=[1,2,3,4,5,6,7,8].map(w=>({w,f:db['fb/'+w+'/'+encodeURIComponent(name)],sc:(db.scores||[]).find(r=>+r[0]===w&&r[1]===name)})).filter(x=>x.f||x.sc);
  if(!weeks.length){add(box,'p','No scores or feedback yet for this student.');return}
  const by={};weeks.forEach(x=>{if(x.f)(by[x.f[1]]=by[x.f[1]]||[]).push(x.w)});
@@ -653,6 +654,7 @@ document.querySelector('nav').addEventListener('click',e=>{const v=e.target.clos
   button('Close',()=>back.remove());
   document.body.append(back);
  }
+ window.openEvaluation=open;
  function mark(){table.querySelectorAll('tr').forEach(tr=>{
   if(!tr.old||tr.querySelector('.ev'))return;
   const b=document.createElement('button');b.type='button';b.className='ev';b.textContent=tr.old;
