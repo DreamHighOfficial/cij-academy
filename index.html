@@ -732,4 +732,22 @@ document.querySelector('nav').addEventListener('click',e=>{const v=e.target.clos
  new MutationObserver(show).observe(document.getElementById('home'),{childList:true,subtree:true});
  d.onchange=async()=>{try{await store.setJSON('evalDates',{...(db.evalDates||{}),[+week.value]:d.value});d.style.borderColor='#16a34a'}catch(e){d.style.borderColor='#dc2626';document.getElementById('msg').textContent='Date not saved: '+e.message}};
 })();
+</script><style>#students tr.view input:not([type=checkbox]),#students tr.view select,#students tr.view textarea,#students tr:not(.view) .shown{display:none}
+#students input:not([type=checkbox]){min-width:190px}#students .shown{white-space:nowrap}</style>
+<script>
+(()=>{
+ const table=document.getElementById('students');
+ function tidy(){table.querySelectorAll('tr').forEach(tr=>{
+  if(!tr.old)return;
+  if(!tr.edit){const del=tr.lastElementChild,b=document.createElement('button');b.type='button';b.textContent='Edit';
+   del.style.whiteSpace='nowrap';del.querySelectorAll('button').forEach(x=>x.style.cssText='width:auto;margin:0 0 0 6px;padding:8px 12px');
+   b.style.cssText='width:auto;margin:0;padding:8px 12px';del.append(b);tr.edit=b;tr.classList.add('view');
+   b.onclick=()=>{if(tr.classList.contains('view')){tr.classList.remove('view');b.textContent='Save'}else document.getElementById('saveS').click()}}
+  tr.querySelectorAll('select,textarea').forEach(x=>{
+   let v=x.nextElementSibling;if(!v||v.className!=='shown'){v=document.createElement('span');v.className='shown';x.after(v)}
+   const text=(x.tagName==='SELECT'?(x.value?x.selectedOptions[0].textContent:''):x.value)||'—';
+   if(v.textContent!==text)v.textContent=text})})}
+ new MutationObserver(tidy).observe(table,{childList:true,subtree:true,characterData:true});
+ table.addEventListener('change',tidy);tidy();
+})();
 </script></body></html>
