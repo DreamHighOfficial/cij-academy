@@ -37,7 +37,7 @@ th,td{text-align:left;padding:8px;border-bottom:1px solid #dde7e6}
 </style>
 <style>nav{display:flex;gap:8px;max-width:820px;margin:8px auto;padding:0 12px}nav button{flex:1;margin:0;width:auto}#login{max-width:360px;margin:40px auto;padding:16px;text-align:center}#login input,#login button{margin:6px 0}#todo button{display:flex;justify-content:space-between;margin:6px 0}#todo .done{background:#15803d;color:#fff}#todo .wait{background:#fde68a;color:#422006}.name{width:auto;margin:0;padding:0;border:0;background:none;color:var(--go,#0b6e69);text-decoration:underline;font-weight:700}.name:hover{transform:none}#student main{max-width:640px;margin:auto;padding:24px 16px}[hidden]{display:none!important}</style></head><body>
 <div id="login"><h1>CIJ Academy</h1><p>Log in, or create an account with your name.</p>
-<input id="un" placeholder="Your name" aria-label="Your name"><input id="pw" type="password" placeholder="Password, 8 or more characters" aria-label="Password">
+<input id="un" placeholder="Username" aria-label="Your name"><input id="pw" type="password" placeholder="Password, 8 or more characters" aria-label="Password">
 <button id="in">Log in</button><button id="reg">Create account</button><p id="why" role="status"></p></div>
 <datalist id="tlist"></datalist>
 <nav hidden><button data-v="teacher">Teacher page</button><button data-v="admin">Admin page</button><button data-v="accounts">Accounts</button><button id="out">Log out</button></nav>
@@ -277,8 +277,8 @@ function showStudent(name){
  });
 }
 const nameHash=async k=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(k)))].map(n=>n.toString(16).padStart(2,'0')).join('').slice(0,32);
-async function retire(uid,name,remove){
- const k=name.toLowerCase(),login=fs.collection('logins').doc(await nameHash(k)),old=await login.get();
+async function retire(uid,name,remove,username){
+ const k=name.toLowerCase(),login=fs.collection('logins').doc(await nameHash((username||name).toLowerCase())),old=await login.get();
  await fs.collection('allowed').doc(uid).delete();
  await login.set({n:(old.exists?old.data().n:0)+1});
  await fs.collection('users').doc(uid).delete();
@@ -293,17 +293,17 @@ async function accounts(){
  const [users,ok]=await Promise.all([fs.collection('users').get(),fs.collection('allowed').get()]);
  const yes=new Set(ok.docs.map(d=>d.id));box.textContent='';
  users.forEach(d=>{const u=d.data(),row=document.createElement('section'),name=document.createElement('h3'),b=document.createElement('button');
-  name.textContent=u.name;b.type='button';b.textContent=yes.has(d.id)?'Remove access':'Approve';
+  name.textContent=u.name+(u.username?' ('+u.username+')':'');b.type='button';b.textContent=yes.has(d.id)?'Remove access':'Approve';
   b.onclick=async()=>{try{
    if(yes.has(d.id))await fs.collection('allowed').doc(d.id).delete();
    else{await fs.collection('allowed').doc(d.id).set({name:u.name});
     if(u.name.toLowerCase()!=='admin')await run('addTeachers',[[u.name]])}
    await accounts()}catch(e){said.textContent='Not done: '+e.message}};
   row.append(name,b);
-  if(u.name.toLowerCase()!=='admin')[['Reset password',false,'Password reset. Ask '+u.name+' to click Create account with the same name and a new password, then approve it.'],['Delete user',true,u.name+' was deleted.']].forEach(([label,remove,done])=>{
+  if(u.name.toLowerCase()!=='admin')[['Reset password',false,'Password reset. Go to Admin > Teachers and create the account again (password 12345678).'],['Delete user',true,u.name+' was deleted.']].forEach(([label,remove,done])=>{
    const x=document.createElement('button');x.type='button';x.textContent=label;
    x.onclick=async()=>{if(x.textContent===label){x.textContent='Click again to confirm';return}
-    x.disabled=true;try{await retire(d.id,u.name,remove);await accounts();said.textContent=done}catch(e){said.textContent='Not done: '+e.message;x.disabled=false}};
+    x.disabled=true;try{await retire(d.id,u.name,remove,u.username);await accounts();said.textContent=done}catch(e){said.textContent='Not done: '+e.message;x.disabled=false}};
    row.append(x)});
   row.style.cssText='display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 14px';
   name.style.cssText='flex:1;margin:0';row.querySelectorAll('button').forEach(x=>x.style.cssText='width:auto;margin:0;padding:6px 12px');
@@ -320,14 +320,15 @@ async function sign(create){
   const email='u'+h.slice(0,32)+(n?'-'+n:'')+'@cij.example.com';
   await auth.setPersistence(firebase.auth.Auth.Persistence.NONE);
   const {user}=await (create?auth.createUserWithEmailAndPassword(email,pw):auth.signInWithEmailAndPassword(email,pw));
+  if(pw==='12345678')await newPassword(user);
   const doc=fs.collection('users').doc(user.uid);
   if(!(await doc.get()).exists)await doc.set({name});
   const has=async c=>(await fs.collection(c).doc(user.uid).get()).exists;
   const admin=await has('admins');
   if(!admin&&!(await has('allowed'))){await auth.signOut();return say('Your account is waiting for the admin to approve it.')}
   await listen();
-  me={email:key,admin};
   const u=(await doc.get()).data();
+  me={email:u.name.toLowerCase(),admin};
   q('pw').value='';say('');q('login').hidden=true;
   if(me.admin){const tp=q('teacher');
    tp.querySelector('#save').hidden=true;
@@ -557,5 +558,42 @@ window.reloadAdmin=()=>{refresh();home()};
   b.style.background=k===n?'#0b6e69':'#dde7e6';b.style.color=k===n?'#fff':'#15302f'})};
  names.forEach(n=>{const b=document.createElement('button');b.type='button';b.textContent=n;b.style.cssText='flex:1;width:auto;margin:0';b.onclick=()=>show(n);bar.append(b)});
  msg.before(bar);names.forEach(n=>admin.append(pages[n]));show('Home');
+})();
+</script><script>
+function newPassword(user){
+ const q=document.getElementById('why');q.textContent='First login: choose your own password (8 or more characters, not 12345678).';
+ const i=document.createElement('input'),b=document.createElement('button');i.type='password';i.placeholder='New password';b.type='button';b.textContent='Save new password';q.after(i,b);
+ return new Promise(ok=>b.onclick=async()=>{
+  if(i.value.length<8||i.value==='12345678')return q.textContent='Use 8 or more characters, not 12345678.';
+  try{await user.updatePassword(i.value);i.remove();b.remove();q.textContent='Please wait…';ok()}catch(e){q.textContent='Not saved: '+e.message}});
+}
+async function makeAccount(username,name){
+ const h=await nameHash(username.toLowerCase()),l=await fs.collection('logins').doc(h).get(),n=l.exists?l.data().n:0;
+ const app=firebase.apps.find(a=>a.name==='maker')||firebase.initializeApp(firebaseConfig,'maker');
+ await app.auth().setPersistence(firebase.auth.Auth.Persistence.NONE);
+ const {user}=await app.auth().createUserWithEmailAndPassword('u'+h+(n?'-'+n:'')+'@cij.example.com','12345678');
+ try{await app.firestore().collection('users').doc(user.uid).set({name,username});
+  await fs.collection('allowed').doc(user.uid).set({name})}finally{await app.auth().signOut()}
+}
+(()=>{
+ const table=document.getElementById('teachers'),box=document.createElement('div');table.parentElement.after(box);
+ let turn=0;
+ async function draw(){
+  if(!me||!me.admin)return;const mine=++turn;
+  const users=await fs.collection('users').get();if(mine!==turn)return;
+  const have={};users.forEach(d=>{const u=d.data();have[u.name.toLowerCase()]=u.username||u.name});
+  box.textContent='';const head=document.createElement('h3');head.textContent='Teacher accounts';box.append(head);
+  (db.teachers||[]).forEach(([name,key])=>{
+   const row=document.createElement('div'),label=document.createElement('b'),said=document.createElement('span');
+   row.style.cssText='display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0';label.textContent=name;label.style.flex='1';row.append(label);
+   if(have[key]){said.textContent='Username: '+have[key];row.append(said)}
+   else{const i=document.createElement('input'),b=document.createElement('button');i.placeholder='Username';i.autocapitalize='none';i.style.cssText='width:160px;margin:0';
+    b.type='button';b.textContent='Create account';b.style.cssText='width:auto;margin:0';
+    b.onclick=async()=>{const u=i.value.trim();if(!u||u.toLowerCase()==='admin')return said.textContent='Enter a username.';
+     b.disabled=true;try{await makeAccount(u,name);await draw()}catch(e){b.disabled=false;said.textContent=e.code==='auth/email-already-in-use'?'Username already taken.':'Not created: '+e.message}};
+    row.append(i,b,said)}
+   box.append(row)});
+ }
+ new MutationObserver(draw).observe(table,{childList:true,subtree:true});
 })();
 </script></body></html>
