@@ -63,7 +63,7 @@ th,td{text-align:left;padding:8px;border-bottom:1px solid #dde7e6}
 <p id="msg" role="status"></p>
 <section>
 <h2>Progress report</h2>
-<label>Week <select id="week"></select></label> <button class="sm" id="reload">Refresh</button>
+<label>Week <select id="week"></select></label> <button class="sm" id="reload">Refresh</button> <label>Evaluation Date <input id="evdate" type="date"></label>
 <div id="cards"></div>
 <div class="bar"><i id="fill"></i></div>
 <div id="weeks"></div>
@@ -597,9 +597,9 @@ async function makeAccount(username,name){
    const name=first.textContent.trim(),key=name.toLowerCase(),head=!(db.teachers||[]).some(t=>t[1]===key||t[0].trim()===name);
    const cell=document.createElement(head?'th':'td');cell.className='acct';first.after(cell);
    if(head){cell.textContent=name==='Name'?'Account':'';return}
-   if(have[key]){cell.textContent='Username: '+have[key];return}
+   if(have[key]){cell.textContent='Nickname: '+have[key];return}
    const i=document.createElement('input'),btn=document.createElement('button'),said=document.createElement('div');
-   i.placeholder='Username';i.autocapitalize='none';i.style.cssText='width:150px;margin:0 8px 0 0';
+   i.placeholder='Username (nickname)';i.autocapitalize='none';i.style.cssText='width:150px;margin:0 8px 0 0';
    btn.type='button';btn.textContent='Create account';btn.style.cssText='width:auto;margin:0';
    btn.onclick=async()=>{const u=i.value.trim();if(!u||u.toLowerCase()==='admin')return said.textContent='Enter a username.';
     btn.disabled=true;try{await makeAccount(u,name);await draw()}catch(e){btn.disabled=false;said.textContent=e.code==='auth/email-already-in-use'?'Username already taken.':'Not created: '+e.message}};
@@ -630,7 +630,8 @@ document.querySelector('nav').addEventListener('click',e=>{const v=e.target.clos
   const add=(tag,text)=>{const x=document.createElement(tag);x.textContent=text||'';page.append(x);return x};
   add('h2','STUDENT EVALUATION').style.textAlign='center';add('p','Student: '+name);
   const f={},field=(k,label,value,tag='input')=>{const l=add('label',label),x=document.createElement(tag);x.value=saved[k]??value??'';x.style.cssText='width:100%;box-sizing:border-box';if(tag==='textarea')x.rows=5;l.style.display='block';l.append(x);f[k]=x};
-  field('english','English Name');field('period','Period (e.g. 27.12.04~27.02.25 (12 Weeks))');field('date','Evaluation Date',new Date().toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}).toUpperCase());
+  field('english','English Name');
+  const tl=add('label','Level test number '),ts=document.createElement('select');['1st','2nd','3rd','4th','5th','6th','7th','8th'].forEach(t=>ts.add(new Option(t,t)));ts.value=saved.test||'1st';tl.append(ts);f.test=ts;field('period','Period (e.g. 27.12.04~27.02.25 (12 Weeks))');field('date','Evaluation Date',new Date().toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}).toUpperCase());
   const total=add('p'),sum=()=>{total.textContent='Total Score: '+score()+'/100'};
   const score=()=>Math.round(skills.reduce((a,s,i)=>a+(+f['s'+i].value||0),0)/4*100)/100;
   const pick=add('label','Week '),sel=document.createElement('select');pick.append(sel);
@@ -640,6 +641,7 @@ document.querySelector('nav').addEventListener('click',e=>{const v=e.target.clos
   skills.forEach(([label,re],i)=>{field('s'+i,label+' score','');f['s'+i].type='number';f['s'+i].oninput=sum;field('c'+i,label+' comment','','textarea')});
   const load=()=>{const w=+sel.value,f8=fb(w),r=sc(w),old=(saved.weeks||{})[w]||{};
    skills.forEach((x,i)=>{f['s'+i].value=old['s'+i]||(f8?f8[3+i*2]:r?r[i+2]:'')||'';f['c'+i].value=old['c'+i]||(f8?f8[4+i*2]:'')||''});
+   const day=(db.evalDates||{})[w];if(day)f.date.value=new Date(day+'T00:00').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}).toUpperCase();
    note.textContent=f8?'Feedback by '+f8[1]:'No teacher feedback saved for this week.';sum()};
   load();add('h3','Money');field('amount','Total Amount (P)');field('expenses','Expenses (P)');
   const num=k=>Number(String(f[k].value).replace(/[^0-9.-]/g,''))||0;
@@ -663,7 +665,7 @@ document.querySelector('nav').addEventListener('click',e=>{const v=e.target.clos
    const xml=(await zip.file('word/document.xml').async('string')).replace(/\{\{(\w+)\}\}/g,(m,k)=>esc(data[k]));
    zip.file('word/document.xml',xml);
    const a=document.createElement('a');a.href=URL.createObjectURL(await zip.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}));
-   a.download='Evaluation - '+name+'.docx';a.click()});
+   a.download='CIJ Junior Student Evaluation_'+name+'_'+v.test+'_LEVEL TEST.docx';a.click()});
   button('Close',()=>back.remove());
   document.body.append(back);
  }
@@ -674,5 +676,37 @@ document.querySelector('nav').addEventListener('click',e=>{const v=e.target.clos
   b.style.cssText='background:none;color:#0b6e69;text-decoration:underline;border:0;padding:4px 0;width:auto;margin:0;text-align:left';
   b.onclick=()=>open(tr.old);tr.cells[0].append(b)})}
  new MutationObserver(mark).observe(table,{childList:true,subtree:true});mark();
+})();
+</script><script>
+(()=>{
+ const table=document.getElementById('students'),bulk=document.getElementById('bulk');let nick={},asked=0;
+ function paint(){
+  [bulk,...table.querySelectorAll('select')].forEach(sel=>[...sel.options].forEach(o=>{const n=nick[o.value.toLowerCase()];if(n&&o.textContent!==n)o.textContent=n}));
+  [...table.rows].forEach((tr,i)=>{
+   if(tr.className==='group'||!tr.cells[0]||tr.querySelector('.en'))return;
+   const cell=document.createElement(i?'td':'th');cell.className='en';
+   if(!i){tr.cells[0].textContent='Student name';cell.textContent='English name'}
+   const per=document.createElement(i?'td':'th');if(!i)per.textContent='Period';
+   if(i)[[cell,'english','English name'],[per,'period','Period']].forEach(([td,k,hint])=>{const x=document.createElement('textarea');x.rows=2;x.style.cssText='min-width:110px;margin:0';
+    x.value=(((db.evals||{})[tr.old])||{})[k]||'';x.disabled=!tr.old;x.placeholder=tr.old?hint:'Save student first';
+    x.onchange=async()=>{const all=db.evals||{};
+     try{await store.setJSON('evals',{...all,[tr.old]:{...all[tr.old],[k]:x.value.trim()}});x.style.borderColor='#16a34a'}catch(e){x.style.borderColor='#dc2626';document.getElementById('msg').textContent=hint+' not saved: '+e.message}};
+    td.append(x)});
+   tr.cells[0].after(cell,per)})}
+ async function names(){
+  if(!me||!me.admin)return;const mine=++asked,users=await fs.collection('users').get();if(mine!==asked)return;
+  users.forEach(d=>{const u=d.data();if(u.username)nick[u.name.toLowerCase()]=u.username});paint()}
+ new MutationObserver(()=>{paint();names()}).observe(table,{childList:true,subtree:false});
+ new MutationObserver(paint).observe(table,{childList:true,subtree:true});
+ new MutationObserver(names).observe(bulk,{childList:true});
+ document.querySelector('nav').addEventListener('click',names);
+ document.getElementById('admin').addEventListener('click',e=>{if(e.target.textContent==='Students')names()});
+})();
+</script><script>
+(()=>{
+ const d=document.getElementById('evdate'),week=document.getElementById('week'),show=()=>{d.value=(db.evalDates||{})[+week.value]||''};
+ week.addEventListener('change',show);
+ new MutationObserver(show).observe(document.getElementById('home'),{childList:true,subtree:true});
+ d.onchange=async()=>{try{await store.setJSON('evalDates',{...(db.evalDates||{}),[+week.value]:d.value});d.style.borderColor='#16a34a'}catch(e){d.style.borderColor='#dc2626';document.getElementById('msg').textContent='Date not saved: '+e.message}};
 })();
 </script></body></html>
