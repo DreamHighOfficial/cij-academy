@@ -558,7 +558,7 @@ $('upN').onclick=async()=>{const f=$('names').files[0];if(!f){say('Choose a stud
   await store.setJSON('evals',evals);await store.setJSON('students',list);
   await window.reloadAdmin();say('Added '+n+' new students.'+(unknown.size?' Teacher not found: '+[...unknown].join(', ')+'.':''))}catch(e){fail(e)}};
 $('up').onclick=async()=>{const f=$('file').files[0];if(!f){say('Choose a CSV file first.');return}
- say('Uploading…');run('uploadScores',XLSX.utils.sheet_to_json(await book(f),{header:1,blankrows:false,defval:''})).then(n=>refresh().then(()=>say('Uploaded '+n+' score rows.'))).catch(fail)};
+ say('Uploading…');run('uploadScores',await scoreRows(await book(f))).then(n=>refresh().then(()=>say('Uploaded '+n+' score rows.'))).catch(fail)};
 
 window.reloadAdmin=()=>{refresh();home()};
 })();
@@ -764,5 +764,33 @@ document.querySelector('nav').addEventListener('click',e=>{const v=e.target.clos
    if(v.textContent!==text)v.textContent=text})})}
  new MutationObserver(tidy).observe(table,{childList:true,subtree:true,characterData:true});
  table.addEventListener('change',tidy);tidy();
+})();
+</script><script>
+async function scoreRows(sheet){
+ const [top=[],...rows]=XLSX.utils.sheet_to_json(sheet,{header:1,blankrows:false,defval:''});
+ const col=re=>top.findIndex(h=>re.test(String(h).trim()));
+ const c=[col(/^week$/i),col(/^(student( name)?|name)$/i),col(/speak|listen/i),col(/^reading/i),col(/^writing/i),col(/^grammar/i)],en=col(/^(eng|english( name)?)$/i);
+ if(c.slice(1).some(i=>i<0))throw new Error('Columns needed: Week, Student, Speaking and listening, Reading, Writing, Grammar');
+ const week=document.getElementById('sw').value,evals={...(db.evals||{})};
+ const out=rows.map(r=>c.map((i,k)=>{const v=i<0?'':String(r[i]).trim();return k===0&&!v?week:v}));
+ if(en>-1){rows.forEach(r=>{const n=String(r[c[1]]).trim(),e=String(r[en]).trim();if(n&&e)evals[n]={...evals[n],english:e}});await store.setJSON('evals',evals)}
+ return [['Week','Student','Speaking and listening','Reading','Writing','Grammar'],...out];
+}
+(()=>{
+ const table=document.getElementById('scores');
+ const avg=tr=>{const v=[...tr.querySelectorAll('input')].slice(-4).map(x=>x.value.trim());
+  const text=v.length===4&&v.every(x=>x!=='')?String(Math.round(v.reduce((a,x)=>a+Number(x),0)*25)/100):'—';
+  const out=tr.querySelector('.avg');if(out&&out.textContent!==text)out.textContent=text};
+ function tidy(){[...table.rows].forEach((tr,i)=>{
+  if(!tr.cells[1])return;
+  const inputs=[...tr.querySelectorAll('input')],name=inputs[1]?inputs[1].value.trim():'';
+  if(!tr.querySelector('.eng')){
+   const e=document.createElement(i?'td':'th'),a=document.createElement(i?'td':'th');e.className='eng';a.className='avg';
+   const last=inputs.length?inputs[inputs.length-1].closest('td'):tr.cells[5];
+   tr.cells[1].after(e);(last||tr.lastElementChild).after(a);
+   if(!i){e.textContent='English name';a.textContent='Average'}}
+  if(i){const e=tr.querySelector('.eng'),text=(((db.evals||{})[name])||{}).english||'—';if(e.textContent!==text)e.textContent=text;avg(tr)}})}
+ new MutationObserver(tidy).observe(table,{childList:true,subtree:true});
+ table.addEventListener('input',tidy);tidy();
 })();
 </script></body></html>
