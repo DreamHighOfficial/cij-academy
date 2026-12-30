@@ -793,4 +793,21 @@ async function scoreRows(sheet){
  new MutationObserver(tidy).observe(table,{childList:true,subtree:true});
  table.addEventListener('input',tidy);tidy();
 })();
+</script><style>#scores tr.view input,#scores tr:not(.view) .txt{display:none}#scores .txt{white-space:nowrap}</style>
+<script>
+(()=>{
+ const table=document.getElementById('scores');
+ function tidy(){[...table.rows].forEach((tr,i)=>{
+  if(!tr.querySelector('.eng'))return;
+  const inputs=[...tr.querySelectorAll('input')];
+  if(!tr.querySelector('.ed')){
+   const c=document.createElement(i?'td':'th');c.className='ed';tr.prepend(c);
+   if(i){const b=document.createElement('button');b.type='button';b.textContent='Edit';b.style.cssText='width:auto;margin:0;padding:8px 12px';c.append(b);
+    if(inputs.length&&inputs.every(x=>x.value.trim()))tr.classList.add('view');else b.textContent='Save';
+    b.onclick=()=>{if(tr.classList.contains('view')){tr.classList.remove('view');b.textContent='Save'}else document.getElementById('saveC').click()}}}
+  inputs.forEach(x=>{let t=x.nextElementSibling;if(!t||t.className!=='txt'){t=document.createElement('span');t.className='txt';x.after(t)}
+   if(t.textContent!==x.value)t.textContent=x.value})})}
+ new MutationObserver(tidy).observe(table,{childList:true,subtree:true});
+ table.addEventListener('change',tidy);tidy();
+})();
 </script></body></html>
